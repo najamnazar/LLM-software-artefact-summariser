@@ -82,10 +82,11 @@ DISPLAY_NAMES: Dict[str, str] = {
 
 
 def system_order(models: Optional[List[str]] = None) -> List[str]:
-    """Return the canonical system order: deterministic tool first, then LLMs.
+    """Return the canonical system order: original PR model first, then LLMs.
 
-    Mirrors DPS_LLM's fixed-slot convention (NLG in slot A, SWUM in slot C)
-    where the deterministic baselines hold stable positions and the LLMs vary.
+    This is a stable listing order for tables and checkpoints only. The judge
+    does not present the systems in this order: rank_pr_summaries.py shows them
+    in a seeded random order and its exact reverse.
     """
     return TOOL_LABELS + list(models or MODEL_ALIASES.keys())
 

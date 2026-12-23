@@ -2,14 +2,16 @@
 section 3.7 (Friedman + Kendall's W + Holm-corrected pairwise Wilcoxon +
 Spearman sensitivity).
 
-The comparison set mirrors DPS-LLM: the deterministic tool baseline is tested
+The comparison set mirrors DPS-LLM: the original PR model is tested
 alongside the LLMs, all judged against the human gold descriptions.
 
 Inputs:
-  PR_LLM/output/rubric_eval_checkpoint.json
-      Per-item, per-criterion 1..k place RANKS (1 = best) written by
-      rank_pr_summaries.py, keyed by pr_id. Converted here to
-      POINTS = (k + 1) - rank so 1st place scores k points and last scores 1.
+  PR_LLM/output/judge_checkpoint.json
+      One entry per PR x criterion x presentation, written by
+      rank_pr_summaries.py (v3: seeded random order + exact reverse). Ranks are
+      converted to POINTS = (k + 1) - rank (1st = k points, last = 1) and averaged
+      over the presentations of each PR and criterion before testing.
+      The fixed-order run of v2 is archived as rubric_eval_checkpoint_fixed_order.json.
   PR_LLM/evaluation-results/<SYSTEM>_vs_human_scores.jsonl
       Per-item automated metrics (bert_precision/recall/f1, cosine_similarity)
       for each system, written by evaluate_pr_summaries.py and keyed by pr_id.
@@ -37,70 +39,37 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "resource
 
 import pr_corpus
 from pr_corpus import DISPLAY_NAMES, OUTPUT_DIR, RESULTS_DIR
+from rank_pr_summaries import item_points, load_judge_long
 from stats_shared import (
     run_friedman_and_posthoc, run_spearman_sensitivity,
     write_df, write_pivot_block, add_grouped_bar_chart, add_heatmap,
 )
 
-CHECKPOINT = OUTPUT_DIR / "rubric_eval_checkpoint.json"
+CHECKPOINT = OUTPUT_DIR / "judge_checkpoint.json"
 
 
-def load_checkpoint_payload():
-    """Read the rubric checkpoint, returning (entries, systems).
+def load_rubric_long():
+    """One row per (item, criterion, system) holding the judge points averaged over
+    the presentations (random order + exact reverse) of that item and criterion.
 
-    Accepts the current ``{"meta": ..., "entries": ...}`` layout and the older
-    flat ``{item_id: record}`` layout, so a checkpoint written before the
-    corpus change still loads.
+    PR x criterion cells where a presentation failed are excluded, so every score
+    tested here was earned over mirrored slots; they are reported, not hidden.
+    Returns (rubric_long, systems, incomplete_df).
     """
     if not CHECKPOINT.exists():
         raise FileNotFoundError(
-            f"Rubric checkpoint not found: {CHECKPOINT}\n"
+            f"Judge checkpoint not found: {CHECKPOINT}\n"
             "Run rank_pr_summaries.py first."
         )
-
-    data = json.loads(CHECKPOINT.read_text())
-    if isinstance(data, dict) and "entries" in data:
-        entries = data["entries"]
-        systems = (data.get("meta") or {}).get("systems")
-    else:
-        entries = data
-        systems = None
-
-    if not systems:
-        # Derive the system set from the ranks themselves when meta is absent.
-        found: list[str] = []
-        for item in entries.values():
-            for scores in (item.get("criteria") or {}).values():
-                for key in (scores or {}):
-                    if key not in found:
-                        found.append(key)
-        systems = found
-
-    if not systems:
-        raise ValueError(f"No systems found in {CHECKPOINT}")
-    return entries, systems
-
-
-def load_rubric_long(entries, systems):
-    """Flatten the checkpoint into one row per (item, criterion, system)."""
-    k = len(systems)
-    rows = []
-    for key, item in entries.items():
-        item_id = item.get("pr_id") or item.get("id") or key
-        for criterion, scores in (item.get("criteria") or {}).items():
-            if not scores:
-                continue
-            for system, rank in scores.items():
-                if rank is None:
-                    continue
-                rows.append({
-                    "item_id": item_id,
-                    "criterion": criterion,
-                    "model": DISPLAY_NAMES.get(system, system),
-                    "rank": rank,
-                    "points": (k + 1) - rank,
-                })
-    return pd.DataFrame(rows)
+    long = load_judge_long(CHECKPOINT)
+    if long.empty:
+        return pd.DataFrame(), [], pd.DataFrame()
+    n_orders = int(long["presentation"].max()) + 1
+    systems = [s for s in pr_corpus.system_order() if s in set(long["system"])]
+    item, incomplete = item_points(long, n_orders)
+    item = item.rename(columns={"pr_id": "item_id", "system": "model"})
+    item["model"] = item["model"].map(lambda s: DISPLAY_NAMES.get(s, s))
+    return item, systems, incomplete
 
 
 def load_metrics_long(systems):
@@ -122,13 +91,17 @@ def load_metrics_long(systems):
     return pd.DataFrame(rows)
 
 
-def write_markdown(friedman_df, posthoc_df, sens_df, n_systems):
+def write_markdown(friedman_df, posthoc_df, sens_df, n_systems, incomplete):
     lines = []
     lines.append("# PR-LLM Statistical Significance Tests\n")
-    lines.append("Mirrors DPS-LLM's ALL_RESULTS.md section 3.7. The deterministic tool baseline is "
+    lines.append("Mirrors DPS-LLM's ALL_RESULTS.md section 3.7. The original PR model is "
                  "tested alongside the LLMs. Ratings are 1st-to-last place judge rankings converted "
-                 f"to points (1st={n_systems} ... last=1); non-parametric tests used throughout "
-                 "since the data is ordinal.\n")
+                 f"to points (1st={n_systems} ... last=1) and averaged over the two presentations "
+                 "(random order and its exact reverse) of each PR and criterion; non-parametric "
+                 "tests used throughout since the data is ordinal.\n")
+    lines.append(f"PR x criterion cells excluded because a presentation failed: {len(incomplete)}"
+                 + ("" if incomplete.empty else " (" + ", ".join(
+                     f"{r.pr_id}/{r.criterion}" for r in incomplete.itertuples()) + ")") + "\n")
 
     lines.append(f"## Friedman Omnibus Tests (per criterion, k={n_systems} systems)\n")
     if friedman_df.empty:
@@ -217,12 +190,11 @@ def write_excel(friedman_df, posthoc_df, sens_df):
 def main():
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-    entries, systems = load_checkpoint_payload()
-    print(f"Systems compared: {', '.join(DISPLAY_NAMES.get(s, s) for s in systems)}")
-
-    rubric_long = load_rubric_long(entries, systems)
+    rubric_long, systems, incomplete = load_rubric_long()
     if rubric_long.empty:
         raise SystemExit("No rubric rankings found in the checkpoint — nothing to test.")
+    print(f"Systems compared: {', '.join(DISPLAY_NAMES.get(s, s) for s in systems)}")
+    print(f"PR x criterion cells excluded (a presentation failed): {len(incomplete)}")
 
     metrics_long = load_metrics_long(systems)
 
@@ -241,7 +213,7 @@ def main():
             rubric_value_col="points", metric_col="cosine_similarity", metric_name="Cosine Similarity")
         sens_df = pd.concat([sens_bert, sens_cos], ignore_index=True)
 
-    write_markdown(friedman_df, posthoc_df, sens_df, len(systems))
+    write_markdown(friedman_df, posthoc_df, sens_df, len(systems), incomplete)
     write_excel(friedman_df, posthoc_df, sens_df)
 
     n_sig = int(friedman_df["Significant (a=.05)"].sum()) if not friedman_df.empty else 0

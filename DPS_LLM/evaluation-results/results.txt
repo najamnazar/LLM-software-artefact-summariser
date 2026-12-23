@@ -557,3 +557,165 @@ NLG vs MISTRAL       cosine_similarity      150   295.0000   7.44347e-24    -0.1
 SWUM vs MISTRAL      cosine_similarity      150  2852.0000   1.34086e-07    -0.048698 significant; MISTRAL tends higher
 NLG vs MISTRAL       bert_f1                150   105.0000   1.86295e-25    -0.165924 significant; MISTRAL tends higher
 SWUM vs MISTRAL      bert_f1                150  3491.0000   4.61621e-05    -0.031372 significant; MISTRAL tends higher
+
+======================================================================
+REVISION RESULTS (2026-11-22) -- ALL THREE PIPELINES
+======================================================================
+Sources: PR_LLM/output/results.json, PR_LLM/output/PR_LLM_Statistical_Results.md,
+  PR_LLM/evaluation-results/judge_position_bias.csv, Evaluation_Analysis/rated_text/*,
+  Evaluation_Analysis/judge_vs_human/balanced_rated_rated/*, Evaluation_Analysis/rq4/rq4_selection.csv
+Run log: logs/revision_20261122_180308.log. Values rounded for readability.
+
+[R1] PR_LLM JUDGE RE-RUN (paper Table 8)
+----------------------------------------------------------------------
+Design: seeded random order (seed 2026) and its exact reverse; explicit best-first answer format;
+        points 1st=5 ... 5th=1 averaged over the two presentations; raw replies stored.
+Calls: 1,500 rankings (150 PRs x 5 criteria x 2 orders). Failed after retries: 0 (8 needed one
+       format retry). PR x criterion cells excluded: 0.
+System          | Accuracy    | Adequacy    | Conciseness | Context Aw. | Clarity     | Overall
+Original model  | 2.5400      | 2.1300      | 4.5467      | 1.7033      | 1.9867      | 2.5813
+GPT             | 3.0800      | 3.1300      | 3.0333      | 3.1733      | 3.2067      | 3.1247
+Qwen            | 3.3267      | 3.2933      | 2.8300      | 3.2600      | 3.3667      | 3.2153
+Claude          | 3.0333      | 3.2967      | 1.9767      | 3.7367      | 3.4500      | 3.0987
+Mistral         | 3.0200      | 3.1500      | 2.6133      | 3.1267      | 2.9900      | 2.9800
+First place by slot (20% if unbiased): 1=6.0%, 2=31.3%, 3=25.7%, 4=23.5%, 5=13.5%
+Archived fixed-order run, read as per-slot ranks: first or last slot best in 744/749 (99.3%).
+Friedman (k=5, N=150): all five criteria significant; Kendall's W = accuracy 0.05, adequacy 0.12, clarity 0.16, conciseness 0.42, context_awareness 0.27
+Holm-corrected Wilcoxon: 27 of 50 pairs significant. Original model vs LLMs significant on
+  Adequacy, Clarity, Context Awareness and Conciseness (all 4 LLMs; original model ahead only on
+  Conciseness) and on Accuracy for GPT and Qwen only. Among the LLMs: Claude ahead of all three on
+  Context Awareness; Claude and Qwen ahead of Mistral on Clarity; on Conciseness Claude below all
+  three and GPT above Mistral.
+
+[R2] RATED-TEXT RE-SCORING AND RE-JUDGING (texts the annotators actually rated)
+----------------------------------------------------------------------
+Rated rows differing from the corpus output: DPS_LLM 111/180, PR_LLM 4/150, SUMSLICE_LLM 56/120; total 171/450.
+Between the runs only input preparation and code were corrected; models, prompts, settings unchanged.
+Judge calls on rated texts: DPS 590 (118 three-way comparisons x 5 criteria; 541 valid, 49 discarded
+  because the judge exceeded the 50-token reply limit: Conciseness 24, Accuracy 9, Adequacy 8,
+  Design Patterns 6, Code Context 2); SumSlice 168/168 valid (14 methods x 6 criteria x 2 orders);
+  PR 10/10 valid (1 PR). 26 transient network/rate-limit errors, all recovered on retry.
+Item-level coverage (judge items on the 30 annotated artefacts): DPS_LLM 120 items, 118 re-judged on the rated text; PR_LLM 30 items, 1 re-judged on the rated text; SUMSLICE_LLM 30 items, 14 re-judged on the rated text
+
+Mean cosine / BERTScore F1 over the 30 annotated artefacts, rated texts (DPS BERTScore rescaled):
+                       cosine  bert_f1
+pipeline     system                   
+DPS_LLM      Claude    0.3015   0.2451
+             GPT       0.2652   0.2805
+             Mistral   0.3143   0.2719
+             NLG       0.1833   0.0896
+             Qwen      0.3038   0.2681
+             SWUM      0.2790   0.2982
+PR_LLM       Claude    0.2450   0.8232
+             GPT       0.2482   0.8307
+             Mistral   0.2306   0.8327
+             Original  0.2902   0.8597
+             Qwen      0.2399   0.8406
+SUMSLICE_LLM Claude    0.2133   0.8436
+             GPT       0.2139   0.8523
+             Mistral   0.2421   0.8519
+             Qwen      0.2562   0.8511
+
+[R3] HUMAN AND JUDGE MEANS ON THE 30 ANNOTATED ARTEFACTS (rated texts)
+----------------------------------------------------------------------
+DPS_LLM - annotator-averaged score (1-5):
+system                      Claude   GPT  Mistral   NLG  Qwen  SWUM
+criterion                                                          
+Accuracy                      4.25  4.10     4.08  3.05  4.02  2.98
+Adequacy                      4.40  4.00     4.20  3.00  4.10  2.05
+Code Context                  4.52  4.17     4.27  3.32  4.30  2.13
+Conciseness                   4.38  4.28     4.32  2.30  4.48  3.52
+Design Pattern Recognition    4.38  3.67     3.72  3.02  3.65  2.40
+DPS_LLM - judge mean points (DPS 1-3, PR 1-5, SumSlice 1-4):
+                 Claude   GPT  Mistral   NLG  Qwen  SWUM
+accuracy           2.93  2.96     2.86  1.59  2.92  1.50
+adequacy           3.00  2.96     2.79  1.51  2.82  1.60
+code_context       3.00  2.97     2.93  1.55  2.86  1.51
+conciseness        2.42  2.21     2.29  1.33  2.35  2.35
+design_patterns    3.00  2.79     2.81  1.57  2.79  1.58
+
+PR_LLM - annotator-averaged score (1-5):
+system             Claude   GPT  Mistral  Original  Qwen
+criterion                                               
+Accuracy             4.75  4.70     4.65      4.07  4.77
+Adequacy             4.32  4.25     4.18      2.97  4.30
+Clarity              4.93  4.85     4.77      3.70  4.87
+Conciseness          4.00  4.35     4.38      4.12  4.42
+Context Awareness    4.20  4.15     4.07      3.03  4.22
+PR_LLM - judge mean points (DPS 1-3, PR 1-5, SumSlice 1-4):
+                   Claude   GPT  Mistral  Original  Qwen
+accuracy             2.90  2.83     3.12      2.72  3.43
+adequacy             3.45  2.90     3.22      2.02  3.42
+clarity              3.20  3.02     3.05      2.35  3.38
+conciseness          1.95  2.85     2.67      4.73  2.80
+context_awareness    3.78  3.22     3.13      1.85  3.02
+
+SUMSLICE_LLM - annotator-averaged score (1-5):
+system       Claude   GPT  Mistral  Qwen
+criterion                               
+Accuracy       4.72  4.68     4.35  4.42
+Conciseness    4.92  4.88     4.65  4.70
+Content        3.82  3.80     3.58  3.52
+How            3.75  4.20     3.55  3.52
+What           4.77  4.70     4.42  4.47
+Why            3.93  3.93     3.67  3.68
+SUMSLICE_LLM - judge mean points (DPS 1-3, PR 1-5, SumSlice 1-4):
+             Claude   GPT  Mistral  Qwen
+accuracy       2.67  2.58     2.25  2.50
+conciseness    2.52  2.67     2.33  2.48
+content        2.57  2.52     2.50  2.42
+how            2.38  3.08     2.25  2.28
+what           2.85  2.40     2.27  2.48
+why            2.55  2.52     2.45  2.48
+
+DPS: LLM ranked first in 463 of 550 valid rankings (84.2%); SWUM above NLG in 53.8% (Conciseness 83%, other criteria 44-53%).
+
+[R4] SYSTEM-LEVEL AGREEMENT WITH HUMANS (paper Table 12; mean Spearman rho over criteria)
+----------------------------------------------------------------------
+instrument   bert_f1       cosine       judge      
+subset           All  LLMs    All  LLMs   All  LLMs
+pipeline                                           
+DPS_LLM        -0.27 -0.64   0.55  0.08  0.77  0.55
+PR_LLM         -0.36  0.12  -0.40  0.12  0.58  0.40
+SUMSLICE_LLM   -0.18 -0.18  -0.82 -0.82  0.89  0.89
+Previous paper values (corpus texts, fixed-order PR judge), cosine/BERT/judge All|LLMs:
+  DPS +0.65|+0.40 +0.51|-0.56 +0.73|+0.20;  PR -0.40|+0.12 -0.36|+0.12 -0.56|-0.28;
+  SumSlice -0.82|-0.82 -0.12|-0.12 +0.72|+0.72
+
+[R5] ITEM-LEVEL JUDGE-HUMAN AGREEMENT (paper Table 13)
+----------------------------------------------------------------------
+    pipeline                  criterion  items  mean_tau_b  pairs_agree  pairs  pct_pairs_agreeing
+     DPS_LLM                   Accuracy    111        0.65          247    294                84.0
+     DPS_LLM                   Adequacy    111        0.68          260    305                85.0
+     DPS_LLM               Code Context    114        0.66          253    295                86.0
+     DPS_LLM                Conciseness     95        0.45          191    261                73.0
+     DPS_LLM Design Pattern Recognition    104        0.62          214    252                85.0
+      PR_LLM                   Accuracy     24        0.07           76    137                55.0
+      PR_LLM                   Adequacy     25        0.34          113    160                71.0
+      PR_LLM                    Clarity     27        0.33          108    149                72.0
+      PR_LLM                Conciseness     27        0.15           96    159                60.0
+      PR_LLM          Context Awareness     26        0.34          107    152                70.0
+SUMSLICE_LLM                   Accuracy     18       -0.00           38     72                53.0
+SUMSLICE_LLM                Conciseness     18        0.08           28     50                56.0
+SUMSLICE_LLM                    Content     27        0.07           56    100                56.0
+SUMSLICE_LLM                        How     28        0.44           87    113                77.0
+SUMSLICE_LLM                       What     20        0.06           37     69                54.0
+SUMSLICE_LLM                        Why     28        0.39           74     98                76.0
+Previous PR values (fixed-order run, per-slot reading): tau_b -0.25/-0.40/+0.14/+0.05/-0.14
+  (Accuracy/Adequacy/Conciseness/Context Awareness/Clarity).
+
+[R6] RQ4 ARTEFACT SELECTION (rule: Evaluation_Analysis/RQ4_selection_rule.md, seed 42)
+----------------------------------------------------------------------
+DPS_LLM       instruments disagree   JamesZBL/Singleton/Director.java; JamesZBL/Observer/Northern.java; JamesZBL/Adapter/Bus.java; AbdurRKhalid/Visitor/Mouse.java
+DPS_LLM       specialised does well  JamesZBL/Visitor/Application.java; AbdurRKhalid/AbstractFactory/Button.java; JamesZBL/AbstractFactory/Captain.java
+DPS_LLM       LLM does well          JamesZBL/AbstractFactory/Application.java; AbdurRKhalid/FactoryMethod/Test.java; Spring-Framework/Memento/SavepointManager.java
+PR_LLM        instruments disagree   bugsnag/bugsnag-android_411; CeON/CoAnSys_205; JabRef/jabref_3878; appium/appium-adb_294
+PR_LLM        specialised does well  eclipse/smarthome_6450; Talend/tcommon-studio-se_1701; dana-i2cat/opennaas_496
+PR_LLM        LLM does well          graphhopper/graphhopper_1546; apache/struts_60; HubSpot/jinjava_108
+SUMSLICE_LLM  instruments disagree   siena-master :: Serializer.serialize(); jEdit :: JavaCharStream.backup(); nanoxml :: IXMLValidator.elementAttributesProcessed(); nanoXML :: IXMLReader.unread()
+SUMSLICE_LLM  LLMs struggle          siena-master :: Query.order(); jEdit :: JavaCharStream.GetImage(); jEdit :: LineManager.getLineCount()
+SUMSLICE_LLM  LLM does well          nanoXML :: XMLElement.findAttribute(); jajuk :: TestLog.verifySpool(); siena :: Json.wrap()
+Coding sheet: Evaluation_Analysis/rq4/RQ4_Coding_Sheet_Anonymised.xlsx (160 summaries); key kept private.
+
+END OF REVISION RESULTS
+======================================================================

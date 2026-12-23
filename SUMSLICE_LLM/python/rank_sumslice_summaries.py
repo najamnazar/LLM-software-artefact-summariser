@@ -8,13 +8,11 @@ resources/prompts.json (sumslice_llm.summary_ranking_criteria).
 Scoring is the Borda count PR_LLM and DPS_LLM use: with k candidates the best
 gets k points and the worst 1, so with the four LLMs here 1st = 4 ... 4th = 1.
 
-Order control differs from the other two projects, because the candidate set
-does. PR_LLM and DPS_LLM rank a deterministic tool against the LLMs and pin the
-tool to a fixed leading slot (NLG in slot A, SWUM in slot C in DPS_LLM), so
-their presentation order is fixed by design. Here the SumSlice tool summary is
-the reference, not a candidate, and the four candidates are interchangeable
-LLMs, so nothing has to hold a fixed slot and judge position bias is controlled
-instead:
+Order control. The candidates are interchangeable LLMs and the SumSlice tool
+summary is the reference, not a candidate, so judge position bias is controlled
+by balancing the presentation order (PR_LLM's rank_pr_summaries.py v3 uses the
+same presentation_orders(); DPS_LLM draws one random permutation per item and
+criterion):
 * candidates are anonymised letters, shuffled per method and criterion (seeded);
 * each method/criterion is judged in --orders presentations (default 2):
   a random order and its reverse; points are averaged over presentations;
